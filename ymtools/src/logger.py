@@ -1,6 +1,7 @@
 import logging
 import logging.handlers
 import multiprocessing
+import sys
 from pathlib import Path
 from queue import Queue
 from typing import override
@@ -45,7 +46,15 @@ def _build_handlers(log_file: Path) -> list[logging.Handler]:
     return [console, fh]
 
 
+def setup_console_encoding() -> None:
+    # when stdout/stderr are redirected, they use the locale encoding (e.g. cp949) which can not print characters like Japanese in the font names
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and stream.encoding.lower().replace("-", "") != "utf8":
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def setup_cli_logging(level: int | None, log_file: Path) -> tuple[logging.handlers.QueueListener, Queue]:
+    setup_console_encoding()
     queue = multiprocessing.Manager().Queue(-1)
     handlers = [] if level is None else _build_handlers(log_file)
     listener = logging.handlers.QueueListener(queue, *handlers)

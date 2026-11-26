@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 
 from ymtools.src import const
+from ymtools.src.abf.dumper import AbfDumper
+from ymtools.src.abf.exceptions import AbfDumpException
 from ymtools.src.apkidx.idxgen.exceptions import IdxGenException
 from ymtools.src.apkidx.idxgen.gen import IdxGenerator
 from ymtools.src.apkidx.packer.exceptions import PackerException
@@ -101,6 +103,10 @@ def run_gop_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_abf_dump(args: argparse.Namespace) -> int:
+    return AbfDumper(args.input, args.output).run()
+
+
 def main(argv: list[str] | None = None) -> int:
     # setup argparser
     parser = argparse.ArgumentParser(prog="ymtools", allow_abbrev=False, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -179,6 +185,12 @@ def main(argv: list[str] | None = None) -> int:
     gop_checker.add_argument("-i", "--input", type=Path, required=True, help="Path to the input gop file")
     gop_checker.set_defaults(handler=run_gop_check)
 
+    # sub commend for abf dumper
+    abf_dump = sub_cmd.add_parser("abf-dump", help="Dump an abf file into json and txt files. The atlas (gxt) is not touched")
+    abf_dump.add_argument("-i", "--input", type=Path, required=True, help="Path to the input abf file")
+    abf_dump.add_argument("-o", "--output", type=Path, required=True, help="Directory to write the files into. The file names are the same as the abf file")
+    abf_dump.set_defaults(handler=run_abf_dump)
+
     args = parser.parse_args(argv)
     log_level = args.log or ("debug" if args.verbose else "info")  # -l/--log takes priority over -v/--verbose
     listener, _queue = setup_cli_logging(LOG_LEVELS[log_level], args.log_file)
@@ -193,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.handler(args)
     except ValidationException:
         return 1
-    except (PackerException, IdxGenException, GopDumpException, TrpUnpackException, TrpPackException) as e:
+    except (PackerException, IdxGenException, GopDumpException, TrpUnpackException, TrpPackException, AbfDumpException) as e:
         log.error(str(e))
         return 1
     finally:
