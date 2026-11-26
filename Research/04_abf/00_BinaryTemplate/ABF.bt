@@ -1,0 +1,167 @@
+//------------------------------------------------
+//--- 010 Editor v14.0.1 Binary Template
+//
+//      File: ABF.bt
+//   Authors: akio7624
+//   Version: 1.0
+//   Purpose: Parse ABF file found in some console games
+//  Category: Game
+// File Mask: *.abf
+//  ID Bytes: 45 4E 44 49 42 49 47 45  // ENDIBIGE
+//   History:
+//   1.0   2026-12-01 Initial release
+//
+//------------------------------------------------
+//
+// For more detailed file structure information,
+// https://github.com/akio7624/ymtools
+//
+// This template was created based on the author & AI's analysis.
+// Although not all fields have been fully analyzed,
+// there should be no issues with extracting or packing files.
+// If you'd like to share additional information, please open issue on repository.
+// https://github.com/akio7624/ymtools
+
+
+// ===================================== common struct =====================================
+// ENDIan BIG Endian
+struct _ENDIBIGE {
+    uchar SIGNATURE[8] <bgcolor=cLtGreen>;  // assert: 'ENDIBIGE'
+    uint32 TABLE_SIZE <bgcolor=cLtAqua>;  // assert: 0
+    uint32 CHILD_OFS <bgcolor=cSilver>;  // assert: 0   setting it to 0 looks fine
+};
+
+// Bitmap FoNT HEADer
+struct _BFNTHEAD {
+    uchar SIGNATURE[8] <bgcolor=cLtGreen>;  // assert: 'BFNTHEAD'
+    uint32 TABLE_SIZE <bgcolor=cLtAqua>;  // assert: 16
+    uint32 CHILD_OFS <bgcolor=cSilver>;  // assert: 0   setting it to 0 looks fine
+
+    uchar unknown_1[16] <bgcolor=cLtGray>;  // assert: all bytes are 0
+};
+
+// Bitmap FoNT Header DETail
+struct _BFNTHDET {
+    uchar SIGNATURE[8] <bgcolor=cLtGreen>;  // assert: 'BFNTHDET'
+    uint32 TABLE_SIZE <bgcolor=cLtAqua>;  // assert: 64
+    uint32 CHILD_OFS <bgcolor=cSilver>;  // assert: TABLE_SIZE + 16   setting it to 0 looks fine
+
+    uint16 unknown_1 <bgcolor=cSilver>;  // assert: 0x20
+    uint16 FONT_SIZE <bgcolor=cLtPurple>;
+    uchar unknown_2[8] <bgcolor=cSilver>;
+    uint16 unknown_3 <bgcolor=cSilver>;
+    uint16 LINE_BASE <bgcolor=cLtRed>;
+    uchar unknown_4[16] <bgcolor=cSilver>;
+    char FONT_NAME[32] <fgcolor=cWhite, bgcolor=cDkPurple>;  // null terminated UTF-8 string
+};
+
+// Bitmap FoNT Header CoMmoN
+struct _BFNTHCMN {
+    uchar SIGNATURE[8] <bgcolor=cLtGreen>;  // assert: 'BFNTHCMN'
+    uint32 TABLE_SIZE <bgcolor=cLtAqua>;  // assert: 32
+    uint32 CHILD_OFS <bgcolor=cSilver>;  // assert: 0   setting it to 0 looks fine
+
+    uint32 GLYPH_COUNT <bgcolor=cPurple>;
+    uint16 ATLAS_COUNT <bgcolor=cLtPurple>;  // assert: 1
+    uint16 ATLAS_WIDTH <bgcolor=cLtPurple>;  // pixel
+    uint16 ATLAS_HEIGHT <bgcolor=cLtPurple>;  // pixel
+    uchar unknown_1[22] <bgcolor=cSilver>;
+};
+
+// Bitmap FoNT Parent BLocK
+struct _BFNTPBLK {
+    uchar SIGNATURE[8] <bgcolor=cLtGreen>;  // assert: 'BFNTPBLK'
+    uint32 TABLE_SIZE <bgcolor=cLtAqua>;  // assert: sizeof(_BFNTPINF)
+    uint32 CHILD_OFS <bgcolor=cLtYellow>;  // assert: 16 -> BFNTPINF
+};
+
+// Bitmap FoNT Parent INFormation
+struct _BFNTPINF {
+    uchar SIGNATURE[8] <bgcolor=cLtGreen>;  // assert: 'BFNTPINF'
+    uint32 TABLE_SIZE <bgcolor=cLtAqua>;  // assert: 32
+    uint32 CHILD_OFS <bgcolor=cSilver>;  // assert: 0   setting it to 0 looks fine
+
+    char ATLAS_NAME[32] <fgcolor=cWhite, bgcolor=cDkPurple>;  // null terminated UTF-8 string.
+};
+
+struct _GLYPH {
+    uint32 CODEPOINT <format=hex, bgcolor=cLtPurple, comment=MakeCodepointComment(this.CODEPOINT)>;  // 0xFFFFFFFF -> default glyph
+    uint16 X <bgcolor=cLtYellow>;
+    uint16 Y <bgcolor=cLtYellow>;
+    uint16 W <bgcolor=cLtAqua>;  // uses only the lower 1 byte (unsigned)
+    uint16 H <bgcolor=cLtAqua>;  // uses only the lower 1 byte (unsigned)
+    int16 OFFSET_X <bgcolor=cLtRed>;  // uses only the lower 1 byte (unsigned)
+    int16 OFFSET_Y <bgcolor=cLtRed>;  // uses only the lower 1 byte (unsigned)
+    uint16 ADVANCE <bgcolor=cLtRed>;  // uses only the lower 1 byte (unsigned)
+    uchar ATLAS_INDEX <bgcolor=cLtPurple>;  // assert: 0
+    uchar unknown_1 <bgcolor=cSilver>;  // assert: 0x0F
+    uchar GLYPH_PAD[12] <bgcolor=cLtGray>;  // assert: all bytes are 0
+};
+
+// Bitmap FoNT Character BLocK
+struct _BFNTCBLK {
+    uchar SIGNATURE[8] <bgcolor=cLtGreen>;  // assert: 'BFNTCBLK'
+    uint32 TABLE_SIZE <bgcolor=cLtAqua>;  // assert: sizeof(BFNTHCMN.GLYPH_COUNT * sizeof(_GLYPH))
+    uint32 CHILD_OFS <bgcolor=cSilver>;  // TABLE_SIZE + 16 ?   setting it to 0 looks fine
+
+    local uint32 glyph_count = TABLE_SIZE / sizeof(_GLYPH);
+    _GLYPH GLYPH_LIST[glyph_count] <optimize=true, read=MakeGlyphName>;  // sorted by CODEPOINT in ascending order in the original files
+};
+
+// GENEral End Of File
+struct _GENEEOF {
+    uchar SIGNATURE[8] <bgcolor=cLtGreen>;  // assert: 'GENEEOF '
+    uint32 TABLE_SIZE <bgcolor=cLtAqua>;  // assert: 0
+    uint32 CHILD_OFS <bgcolor=cSilver>;  // assert: 0
+};
+// =========================================================================================
+
+
+
+// ===================================== method =====================================
+// ------------------------- Comment -----------------------------------
+string MakeGlyphName(_GLYPH &g) {
+    local uint32 cp = g.CODEPOINT;
+    if(cp == 0xFFFFFFFF) return "default";
+    if(cp < 0x20 || cp == 0x7F || (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0xFFFF) return Str("U+%04X", cp);
+
+    local wchar_t wc[2];
+    wc[0] = cp; wc[1] = 0;
+    
+    return Str("U+%04X  %s", cp, WStringToUTF8(wc));
+}
+// ==================================================================================
+
+
+
+// ===================================== File analysis area =====================================
+BigEndian();  // Use Big Endian
+
+_ENDIBIGE ENDIBIGE;
+Assert(Strcmp(ENDIBIGE.SIGNATURE, "ENDIBIGE") == 0, "The signature of the `ENDIBIGE` table must be 'ENDIBIGE'.");
+
+_BFNTHEAD BFNTHEAD;
+Assert(Strcmp(BFNTHEAD.SIGNATURE, "BFNTHEAD") == 0, "The signature of the `BFNTHEAD` table must be 'BFNTHEAD'.");
+
+_BFNTHDET BFNTHDET;
+Assert(Strcmp(BFNTHDET.SIGNATURE, "BFNTHDET") == 0, "The signature of the `BFNTHDET` table must be 'BFNTHDET'.");
+
+_BFNTHCMN BFNTHCMN;
+Assert(Strcmp(BFNTHCMN.SIGNATURE, "BFNTHCMN") == 0, "The signature of the `BFNTHCMN` table must be 'BFNTHCMN'.");
+
+_BFNTPBLK BFNTPBLK;
+Assert(Strcmp(BFNTPBLK.SIGNATURE, "BFNTPBLK") == 0, "The signature of the `BFNTPBLK` table must be 'BFNTPBLK'.");
+
+_BFNTPINF BFNTPINF;
+Assert(Strcmp(BFNTPINF.SIGNATURE, "BFNTPINF") == 0, "The signature of the `BFNTPINF` table must be 'BFNTPINF'.");
+
+_BFNTCBLK BFNTCBLK;
+Assert(Strcmp(BFNTCBLK.SIGNATURE, "BFNTCBLK") == 0, "The signature of the `BFNTCBLK` table must be 'BFNTCBLK'.");
+Assert(BFNTCBLK.glyph_count == BFNTHCMN.GLYPH_COUNT, "BFNTHCMN.GLYPH_COUNT must be BFNTCBLK.TABLE_SIZE / 32.");
+
+_GENEEOF GENEEOF;
+Assert(Strcmp(GENEEOF.SIGNATURE, "GENEEOF ") == 0, "The signature of the `GENEEOF` table must be 'GENEEOF '.");
+Assert(FEof(), "There must be no data after the `GENEEOF` table.");
+// ==============================================================================================
+
+Printf("The template execution is complete.\n");

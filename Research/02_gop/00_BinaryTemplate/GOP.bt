@@ -16,8 +16,7 @@
 // For more detailed file structure information,
 // https://github.com/akio7624/ymtools
 //
-// This template was created based on the QuickBMS script dragon_ball_z_boz.bms and
-// the author & AI's analysis.
+// This template was created based on the author & AI's analysis.
 // Although not all fields have been fully analyzed,
 // there should be no issues with extracting or packing files.
 // If you'd like to share additional information, please open issue on repository.
