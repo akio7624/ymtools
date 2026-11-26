@@ -6,8 +6,9 @@ import sys
 from pathlib import Path
 
 from ymtools.src import const
+from ymtools.src.abf.builder import AbfBuilder
 from ymtools.src.abf.dumper import AbfDumper
-from ymtools.src.abf.exceptions import AbfDumpException
+from ymtools.src.abf.exceptions import AbfBuildException, AbfDumpException
 from ymtools.src.apkidx.idxgen.exceptions import IdxGenException
 from ymtools.src.apkidx.idxgen.gen import IdxGenerator
 from ymtools.src.apkidx.packer.exceptions import PackerException
@@ -107,6 +108,10 @@ def run_abf_dump(args: argparse.Namespace) -> int:
     return AbfDumper(args.input, args.output).run()
 
 
+def run_abf_build(args: argparse.Namespace) -> int:
+    return AbfBuilder(args.txt, args.json, args.ttf, args.output, args.compile_only, args.baseline).run()
+
+
 def main(argv: list[str] | None = None) -> int:
     # setup argparser
     parser = argparse.ArgumentParser(prog="ymtools", allow_abbrev=False, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -191,6 +196,16 @@ def main(argv: list[str] | None = None) -> int:
     abf_dump.add_argument("-o", "--output", type=Path, required=True, help="Directory to write the files into. The file names are the same as the abf file")
     abf_dump.set_defaults(handler=run_abf_dump)
 
+    # sub commend for abf builder
+    abf_build = sub_cmd.add_parser("abf-build", help="Build an abf file and its atlas image from txt, json and ttf files created by abf-dump")
+    abf_build.add_argument("-t", "--txt", type=Path, required=True, help="Path to the txt file that has the characters to put into the font. See the txt file created by abf-dump")
+    abf_build.add_argument("-j", "--json", type=Path, required=True, help="Path to the json file created by abf-dump. The glyphs are replaced, so it is updated. The atlas png is created in the same directory")
+    abf_build.add_argument("-f", "--ttf", type=Path, required=True, help="Path to the ttf file to draw the glyphs with")
+    abf_build.add_argument("-o", "--output", type=Path, required=False, help="Path to the output abf file (not required with --compile-only)")
+    abf_build.add_argument("--compile-only", action="store_true", help="Only update the json and create the atlas png, the abf file is not created")
+    abf_build.add_argument("--baseline", type=int, default=None, help="Distance in pixels from the top of a line to the baseline of the glyphs (default: calculated from the ascent and descent of the ttf)")
+    abf_build.set_defaults(handler=run_abf_build)
+
     args = parser.parse_args(argv)
     log_level = args.log or ("debug" if args.verbose else "info")  # -l/--log takes priority over -v/--verbose
     listener, _queue = setup_cli_logging(LOG_LEVELS[log_level], args.log_file)
@@ -205,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.handler(args)
     except ValidationException:
         return 1
-    except (PackerException, IdxGenException, GopDumpException, TrpUnpackException, TrpPackException, AbfDumpException) as e:
+    except (PackerException, IdxGenException, GopDumpException, TrpUnpackException, TrpPackException, AbfDumpException, AbfBuildException) as e:
         log.error(str(e))
         return 1
     finally:

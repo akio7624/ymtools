@@ -1,5 +1,6 @@
 import logging
 
+from ymtools.src.abf._model import DEFAULT_GLYPH_CODEPOINT
 from ymtools.src.abf._tables import (
     ABF_BFNTCBLK, ABF_BFNTHCMN, ABF_BFNTHDET, ABF_BFNTHEAD, ABF_BFNTPBLK, ABF_BFNTPINF, ABF_ENDIBIGE, ABF_GENEEOF, ABF_TABLE_HEADER,
     GLYPH_SIZE, HEADER_SIZE,
@@ -9,7 +10,6 @@ from ymtools.src.apkidx.structure.utils import sig_to_str
 __all__ = ["validate_endibige", "validate_bfnthead", "validate_bfnthdet", "validate_bfnthcmn", "validate_bfntpblk", "validate_bfntpinf", "validate_bfntcblk", "validate_geneeof"]
 log = logging.getLogger(__name__)
 
-DEFAULT_GLYPH_CODEPOINT = 0xFFFFFFFF  # the glyph for the characters that are not in the list
 HDET_SIZE = 64
 HCMN_SIZE = 32
 PINF_SIZE = 32
