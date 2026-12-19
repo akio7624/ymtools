@@ -7,17 +7,7 @@
 정확히는 알 수 없지만 내부 테이블의 이름이 `BFNT`(Bitmap FoNT)로 시작하는 것으로 보아 비트맵 폰트 정보 파일로 추측된다.
 
 ## 대략적인 구조
-```
-ENDIBIGE                 엔디안 표시
-BFNTHEAD                 헤더 (빈 영역)
-BFNTHDET                 폰트 상세 정보 + 폰트 이름
-BFNTHCMN                 공통 정보 (글자 수, 아틀라스 크기 등)
-BFNTPBLK                 아틀라스 정보 블록
-  BFNTPINF               아틀라스 파일명
-BFNTCBLK                 글자 블록
-  GLYPH[GLYPH_COUNT]     32바이트 글리프 정보의 나열
-GENEEOF                  파일 끝
-```
+![overview](01_imgs/abf_overview_261219.png)
 
 ## 상세 구조
 * 각 필드명은 실제 이름이 알려진 정보가 없기 때문에 임의로 적절히 붙였다.
