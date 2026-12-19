@@ -1,0 +1,487 @@
+// INCOMPLETE - WORK IN PROGRESS
+
+
+
+
+//------------------------------------------------
+//--- 010 Editor v14.0.1 Binary Template
+//
+//      File: ASB.bt
+//   Authors: akio7624
+//   Version: 1.0
+//   Purpose: Parse ASB (ASN VM script bytecode) file found in PS Vita game
+//  Category: Game
+// File Mask: *.asb
+//  ID Bytes:   // none (the file has no signature)
+//   History:
+//   1.0   2026-12-19 Initial release
+//
+//------------------------------------------------
+//
+// For more detailed file structure information,
+// https://github.com/akio7624/ymtools
+//
+// This template was created based on the author & AI's analysis.
+// Although not all fields have been fully analyzed,
+// there should be no issues with extracting or packing files.
+// If you'd like to share additional information, please open issue on repository.
+// https://github.com/akio7624/ymtools
+
+
+// ===================================== common struct =====================================
+// Asb HEADer
+struct _HEAD {
+    uint32 unknown_1 <bgcolor=cSilver>;  // assert: 0
+    char MODULE_NAME[32] <fgcolor=cWhite, bgcolor=cDkPurple>;  // null terminated string. same as the file name (max 31 bytes)
+
+    uint32 LABEL_TABLE_OFS <format=hex, bgcolor=cLtYellow>;  // assert: 0x44
+    uint32 LABEL_COUNT <bgcolor=cPurple>;
+    uint32 CODE_OFS <format=hex, bgcolor=cLtYellow>;  // assert: LABEL_TABLE_OFS + (sizeof(_LABEL) * LABEL_COUNT)
+    uint32 CODE_SIZE <bgcolor=cLtAqua>;  // assert: sum of _LABEL.SIZE
+    uint32 STRPOOL_A_OFS <format=hex, bgcolor=cLtYellow>;  // assert: align4(CODE_OFS + CODE_SIZE)
+    uint32 STRPOOL_A_SIZE <bgcolor=cLtAqua>;
+    uint32 STRPOOL_B_OFS <format=hex, bgcolor=cLtYellow>;  // assert: STRPOOL_A_OFS + STRPOOL_A_SIZE
+    uint32 STRPOOL_B_SIZE <bgcolor=cLtAqua>;  // 0 if there is no external call
+};
+
+// Asb LABEL
+struct _LABEL {
+    uint32 NAME_OFS <fgcolor=cWhite, bgcolor=cDkPurple, comment=GetStrA(this)>;  // STRPOOL_A relative offset
+    uint32 FLAGS <bgcolor=cLtPurple, comment=MakeLabelFlagsComment(this)>;  // assert: 0 or 1
+    int16 LOCAL_COUNT <bgcolor=cPurple>;  // includes arguments
+    int16 ARG_COUNT <bgcolor=cPurple>;  // copied from the stack to local[0..ARG_COUNT-1] on call
+    uint32 CODE_POS <format=hex, bgcolor=cLtYellow>;  // CODE relative offset
+    uint32 SIZE <bgcolor=cLtAqua>;  // assert: next label's CODE_POS - CODE_POS
+};
+
+// Asb INSTRUCTION
+struct _INSN {
+    uchar OPCODE <format=hex, bgcolor=cLtGreen, comment=GetOpcodeName(this)>;  // assert: 0x00 ~ 0x2C
+
+    switch(OPCODE) {
+        case 0x01:  // push_imm
+            int32 IMM <bgcolor=cLtRed>;
+            break;
+        case 0x02:  // push_local
+        case 0x07:  // store_local
+        case 0x0D:  // inc_local
+        case 0x0E:  // dec_local
+            uchar LOCAL_IDX <bgcolor=cLtPurple>;
+            break;
+        case 0x03:  // push_var
+        case 0x08:  // store_var
+        case 0x0F:  // inc_var
+        case 0x10:  // dec_var
+            uint32 VAR_ID <bgcolor=cLtPurple>;
+            break;
+        case 0x04:  // push_flag
+        case 0x09:  // store_flag
+            uint32 FLAG_ID <bgcolor=cLtPurple>;
+            break;
+        case 0x0A:  // set_local
+            uchar LOCAL_IDX <bgcolor=cLtPurple>;
+            int32 IMM <bgcolor=cLtRed>;
+            break;
+        case 0x0B:  // set_var
+            uint32 VAR_ID <bgcolor=cLtPurple>;
+            int32 IMM <bgcolor=cLtRed>;
+            break;
+        case 0x0C:  // set_flag
+            uint32 FLAG_ID <bgcolor=cLtPurple>;
+            int32 IMM <bgcolor=cLtRed>;
+            break;
+        case 0x21:  // jmp
+        case 0x22:  // jz
+        case 0x23:  // jnz
+            uint32 TARGET <format=hex, bgcolor=cLtYellow>;  // CODE relative offset
+            break;
+        case 0x24:  // switch
+            uchar TARGET_COUNT <bgcolor=cPurple>;
+            uint32 TARGET_LIST[TARGET_COUNT] <format=hex, bgcolor=cLtYellow>;  // CODE relative offset. the last item is the default
+            break;
+        case 0x25:  // call
+            uint32 LABEL_IDX <bgcolor=cLtPurple, comment=GetLabelName(this)>;
+            break;
+        case 0x26:  // call_ext
+            uint32 MODULE_NAME_OFS <fgcolor=cWhite, bgcolor=cDkPurple, comment=GetStrB(this)>;  // STRPOOL_B relative offset
+            uint32 LABEL_NAME_OFS <fgcolor=cWhite, bgcolor=cDkPurple, comment=GetStrA(this)>;  // STRPOOL_A relative offset
+            break;
+        case 0x27:  // call_n
+            uint32 LABEL_IDX <bgcolor=cLtPurple, comment=GetLabelName(this)>;
+            uchar ARG_COUNT <bgcolor=cPurple>;
+            break;
+        case 0x28:  // call_ext_n
+            uint32 MODULE_NAME_OFS <fgcolor=cWhite, bgcolor=cDkPurple, comment=GetStrB(this)>;  // STRPOOL_B relative offset
+            uint32 LABEL_NAME_OFS <fgcolor=cWhite, bgcolor=cDkPurple, comment=GetStrA(this)>;  // STRPOOL_A relative offset
+            uchar ARG_COUNT <bgcolor=cPurple>;
+            break;
+        case 0x29:  // native
+            uint32 NATIVE_ID <bgcolor=cLtPurple, comment=GetNativeName(this)>;
+            uchar ARG_COUNT <bgcolor=cPurple>;
+            break;
+        case 0x00:
+        case 0x05:
+        case 0x06:
+        case 0x11:
+        case 0x12:
+        case 0x13:
+        case 0x14:
+        case 0x15:
+        case 0x16:
+        case 0x17:
+        case 0x18:
+        case 0x19:
+        case 0x1A:
+        case 0x1B:
+        case 0x1C:
+        case 0x1D:
+        case 0x1E:
+        case 0x1F:
+        case 0x20:
+        case 0x2A:
+        case 0x2B:
+        case 0x2C:
+            break;  // no operand
+        default:
+            Assert(false, Str("Unknown OPCODE '0x%02X'", OPCODE));
+    }
+};
+
+// Instructions of one label
+struct _LABEL_BODY (uint32 label_idx) {
+    local uint32 idx = label_idx;
+    local int64 end_ofs = HEAD.CODE_OFS + LABEL_LIST[label_idx].CODE_POS + LABEL_LIST[label_idx].SIZE;
+
+    while(FTell() < end_ofs) {
+        _INSN INSN <read=MakeInsnText>;
+    }
+};
+
+struct _CODE {
+    local uint32 i;
+
+    for(i=0; i<HEAD.LABEL_COUNT; i++) {
+        FSeek(HEAD.CODE_OFS + LABEL_LIST[i].CODE_POS);
+        _LABEL_BODY LABEL_BODY_LIST(i) <optimize=false, comment=MakeLabelBodyComment>;
+    }
+    FSeek(HEAD.CODE_OFS + HEAD.CODE_SIZE);
+};
+
+struct _STR_ITEM {
+    string str;
+};
+
+// STRing POOL
+struct _STRPOOL (uint32 pool_size) {
+    local int64 end_ofs = FTell() + pool_size;
+
+    while(FTell() < end_ofs) {
+        _STR_ITEM STRING_LIST <bgcolor=0xddf6d6, read=(str)>;  // null terminated UTF-8 string
+    }
+};
+// =========================================================================================
+
+
+
+// ===================================== method =====================================
+// -------------------------- Padding Size --------------------------
+uint64 GetAlign4Count() {
+    return (-FTell()) & 3;
+}
+
+// ------------------------- Name ----------------------------------
+string GetStrA(uint32 ofs) {
+    if(ofs >= HEAD.STRPOOL_A_SIZE) return Str("(invalid string offset 0x%X)", ofs);
+
+    local string s = ReadString(HEAD.STRPOOL_A_OFS + ofs);
+    if(Strcmp(s, "") == 0) return "(empty string)";
+
+    return s;
+}
+
+string GetStrB(uint32 ofs) {
+    if(ofs >= HEAD.STRPOOL_B_SIZE) return Str("(invalid string offset 0x%X)", ofs);
+
+    local string s = ReadString(HEAD.STRPOOL_B_OFS + ofs);
+    if(Strcmp(s, "") == 0) return "(empty string)";
+
+    return s;
+}
+
+string GetLabelName(uint32 idx) {
+    if(idx >= HEAD.LABEL_COUNT) return Str("(invalid label index %u)", idx);
+
+    return GetStrA(LABEL_LIST[idx].NAME_OFS);
+}
+
+string GetOpcodeName(uchar op) {
+    switch(op) {
+        case 0x00: return "nop";
+        case 0x01: return "push_imm";
+        case 0x02: return "push_local";
+        case 0x03: return "push_var";
+        case 0x04: return "push_flag";
+        case 0x05: return "push_ret";
+        case 0x06: return "pop";
+        case 0x07: return "store_local";
+        case 0x08: return "store_var";
+        case 0x09: return "store_flag";
+        case 0x0A: return "set_local";
+        case 0x0B: return "set_var";
+        case 0x0C: return "set_flag";
+        case 0x0D: return "inc_local";
+        case 0x0E: return "dec_local";
+        case 0x0F: return "inc_var";
+        case 0x10: return "dec_var";
+        case 0x11: return "swap";
+        case 0x12: return "neg";
+        case 0x13: return "add";
+        case 0x14: return "sub";
+        case 0x15: return "mul";
+        case 0x16: return "div";
+        case 0x17: return "mod";
+        case 0x18: return "and";
+        case 0x19: return "or";
+        case 0x1A: return "not";
+        case 0x1B: return "eq";
+        case 0x1C: return "ne";
+        case 0x1D: return "lt";
+        case 0x1E: return "gt";
+        case 0x1F: return "le";
+        case 0x20: return "ge";
+        case 0x21: return "jmp";
+        case 0x22: return "jz";
+        case 0x23: return "jnz";
+        case 0x24: return "switch";
+        case 0x25: return "call";
+        case 0x26: return "call_ext";
+        case 0x27: return "call_n";
+        case 0x28: return "call_ext_n";
+        case 0x29: return "native";
+        case 0x2A: return "ret";
+        case 0x2B: return "ret_void";
+        case 0x2C: return "end";
+    }
+    return Str("(unknown opcode 0x%02X)", op);
+}
+
+string GetNativeName(uint32 id) {
+    switch(id) {
+        case 0: return "message";
+        case 1: return "select";
+        case 2: return "rselect";
+        case 10: return "strseplay";
+        case 11: return "strseslotplay";
+        case 12: return "strseslotstop";
+        case 13: return "strsevol";
+        case 14: return "sestopall";
+        case 15: return "bgmplay";
+        case 16: return "bgmplaywait";
+        case 17: return "bgmstop";
+        case 18: return "bgmvol";
+        case 100: return "scriptversion";
+        case 111: return "disablekey";
+        case 150: return "waittime";
+        case 180: return "callgamepart";
+        case 181: return "setupfade";
+        case 182: return "systemfade";
+        case 183: return "screenfade";
+        case 200: return "screen";
+        case 201: return "fade";
+        case 202: return "wipe";
+        case 205: return "wipedoor";
+        case 210: return "clearscreen";
+        case 254: return "fgcol";
+        case 255: return "fgalpha";
+        case 300: return "mark";
+        case 310: return "charpreload";
+        case 311: return "charin";
+        case 312: return "charout";
+        case 313: return "charmov";
+        case 314: return "charpose";
+        case 315: return "charoffset";
+        case 320: return "exp";
+        case 321: return "blink";
+        case 322: return "lip_fix_on";
+        case 323: return "lip_fix_off";
+        case 331: return "speak";
+        case 333: return "spendtime";
+        case 335: return "set_chara_default_bkinktime";
+        case 336: return "set_chara_default_blinkinterval";
+        case 337: return "set_chara_default_lipinterval";
+        case 338: return "set_autowaittextspeed";
+        case 339: return "set_autospeak";
+        case 400: return "bgset";
+        case 401: return "bgscroll";
+        case 402: return "bgloop";
+        case 403: return "bgloopstop";
+        case 410: return "place";
+        case 500: return "flash";
+        case 501: return "lflash";
+        case 502: return "lflashstop";
+        case 510: return "shake";
+        case 514: return "lshake";
+        case 515: return "lshakestop";
+        case 516: return "lshakecurrent";
+        case 517: return "lshakecurrentstop";
+        case 600: return "cammove";
+        case 601: return "camroll";
+        case 602: return "lcamroll";
+        case 603: return "lcamrollstop";
+        case 620: return "camsetpos";
+        case 621: return "camsetprojection";
+        case 700: return "screenscroll";
+        case 701: return "screenroll";
+        case 702: return "lscreenroll";
+        case 703: return "lscreenrollstop";
+        case 704: return "screenzoom";
+        case 720: return "screensetpos";
+        case 800: return "arkplay";
+        case 801: return "arkcontinue";
+        case 802: return "arkclear";
+        case 803: return "arkclearall";
+        case 804: return "arkwait";
+        case 810: return "uiclose";
+        case 900: return "btnwait";
+        case 902: return "setbgflg";
+        case 903: return "begintalk";
+        case 904: return "endtalk";
+        case 905: return "gettalkresult";
+        case 906: return "playstarttalk";
+        case 907: return "playsuccessedtalk";
+        case 908: return "playfailedtalk";
+        case 909: return "addtalkpoint";
+        case 910: return "gettalkpoint";
+        case 911: return "beginspirit";
+        case 912: return "endspirit";
+        case 913: return "checkendspirit";
+        case 914: return "answerspirit";
+        case 916: return "beginanagram";
+        case 917: return "beginquiz";
+        case 918: return "endquiz";
+        case 919: return "playquiz";
+        case 920: return "begintouchpart";
+        case 921: return "endouchpart";
+        case 922: return "gettouchend";
+        case 923: return "continuetouchpart";
+        case 924: return "gettouchresult";
+        case 925: return "gettouchcount";
+        case 926: return "playstarttouch";
+        case 927: return "touchpartreturncamera";
+        case 930: return "talkselect";
+        case 931: return "talkselect_auto";
+        case 940: return "addhp";
+        case 941: return "gethp";
+        case 942: return "getdead";
+        case 943: return "revivehp";
+        case 950: return "setpromise";
+        case 951: return "getpromise";
+        case 960: return "adddrop";
+        case 961: return "getdrop";
+        case 962: return "getsysdrop";
+        case 970: return "getitem";
+        case 971: return "setitem";
+        case 972: return "handitemlist";
+        case 973: return "gethanditemlistnum";
+        case 974: return "openitem";
+        case 975: return "closeitem";
+        case 980: return "addstatuslevel";
+        case 990: return "alreadyread";
+        case 1000: return "sneakstart";
+        case 1001: return "sneakretry";
+        case 1002: return "sneakisclear";
+        case 1003: return "sneakeventfade";
+        case 1010: return "oldmaidsetup";
+        case 1011: return "oldmaidresult";
+        case 1020: return "gettimezone";
+        case 1030: return "charjump";
+        case 1031: return "charshakestart";
+        case 1032: return "charshakestop";
+        case 1040: return "advlock";
+        case 1041: return "advunlock";
+        case 1042: return "itemlock";
+        case 1043: return "itemunlock";
+        case 1044: return "getadvunlock";
+        case 1050: return "playtutorial";
+        case 1060: return "setadvflag";
+        case 1061: return "getadvflag";
+        case 1062: return "resetadvflag";
+        case 1070: return "playending";
+        case 1071: return "releaseending";
+        case 1080: return "getcycleflag";
+        case 1997: return "getgameflow";
+        case 1998: return "trophycheck";
+        case 1999: return "setresult";
+    }
+    return Str("(unknown native %u)", id);
+}
+
+// ------------------------- Comment -----------------------------------
+string MakeLabelName(_LABEL &l) {
+    return GetStrA(l.NAME_OFS);
+}
+
+string MakeLabelFlagsComment(uint32 flags) {
+    if(flags == 0) {
+        return "entry label";
+    }else if(flags == 1) {
+        return "internal label";
+    }else{
+        return Str("%u is an unknown label FLAGS. Please report it.", flags);
+    }
+}
+
+string MakeLabelBodyComment(_LABEL_BODY &b) {
+    return Str("#%u  %s", b.idx, GetStrA(LABEL_LIST[b.idx].NAME_OFS));
+}
+
+string MakeInsnText(_INSN &i) {
+    local string name = GetOpcodeName(i.OPCODE);
+
+    switch(i.OPCODE) {
+        case 0x01: return Str("%s %d", name, i.IMM);
+        case 0x02: case 0x07: case 0x0D: case 0x0E: return Str("%s local[%u]", name, i.LOCAL_IDX);
+        case 0x03: case 0x08: case 0x0F: case 0x10: return Str("%s var[%u]", name, i.VAR_ID);
+        case 0x04: case 0x09: return Str("%s flag[%u]", name, i.FLAG_ID);
+        case 0x0A: return Str("%s local[%u], %d", name, i.LOCAL_IDX, i.IMM);
+        case 0x0B: return Str("%s var[%u], %d", name, i.VAR_ID, i.IMM);
+        case 0x0C: return Str("%s flag[%u], %d", name, i.FLAG_ID, i.IMM);
+        case 0x21: case 0x22: case 0x23: return Str("%s 0x%04X", name, i.TARGET);
+        case 0x24: return Str("%s (%u targets)", name, i.TARGET_COUNT);
+        case 0x25: return Str("%s %s", name, GetLabelName(i.LABEL_IDX));
+        case 0x26: return Str("%s %s::%s", name, GetStrB(i.MODULE_NAME_OFS), GetStrA(i.LABEL_NAME_OFS));
+        case 0x27: return Str("%s %s, argc=%u", name, GetLabelName(i.LABEL_IDX), i.ARG_COUNT);
+        case 0x28: return Str("%s %s::%s, argc=%u", name, GetStrB(i.MODULE_NAME_OFS), GetStrA(i.LABEL_NAME_OFS), i.ARG_COUNT);
+        case 0x29: return Str("%s %s, argc=%u", name, GetNativeName(i.NATIVE_ID), i.ARG_COUNT);
+    }
+    return name;
+}
+// ==================================================================================
+
+
+
+// ===================================== File analysis area =====================================
+LittleEndian();  // Use Little Endian
+
+_HEAD HEAD;
+Assert(HEAD.LABEL_TABLE_OFS == FTell(), "HEAD.LABEL_TABLE_OFS must be 0x44 (the label table must follow the header).");
+
+_LABEL LABEL_LIST[HEAD.LABEL_COUNT] <optimize=true, read=MakeLabelName>;
+Assert(HEAD.CODE_OFS == FTell(), "HEAD.CODE_OFS must be LABEL_TABLE_OFS + (20 * LABEL_COUNT).");
+
+_CODE CODE;
+Assert(FTell() == HEAD.CODE_OFS + HEAD.CODE_SIZE, "The label bodies must fill the code section without a gap.");
+
+byte CODE_PAD[GetAlign4Count()] <bgcolor=cLtAqua>;  // assert: all bytes are 0
+Assert(HEAD.STRPOOL_A_OFS == FTell(), "HEAD.STRPOOL_A_OFS must be align4(CODE_OFS + CODE_SIZE).");
+
+_STRPOOL STRPOOL_A(HEAD.STRPOOL_A_SIZE);
+Assert(HEAD.STRPOOL_B_OFS == FTell(), "HEAD.STRPOOL_B_OFS must be STRPOOL_A_OFS + STRPOOL_A_SIZE.");
+
+if(HEAD.STRPOOL_B_SIZE > 0) {
+    _STRPOOL STRPOOL_B(HEAD.STRPOOL_B_SIZE);
+}
+Assert(FEof(), "There must be no data after the `STRPOOL_B`.");
+// ==============================================================================================
+
+Printf("The template execution is complete.\n");
