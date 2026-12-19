@@ -18,6 +18,9 @@ from ymtools.src.apkidx.structure.apk import APK
 from ymtools.src.apkidx.structure.exceptions import IdxException, ValidationException
 from ymtools.src.apkidx.structure.idx import IDX
 from ymtools.src.apkidx.unpacker.unpack import Unpacker
+from ymtools.src.asb.exceptions import AsbStrDumpException, AsbStrPatchException
+from ymtools.src.asb.strdumper import AsbStrDumper
+from ymtools.src.asb.strpatcher import AsbStrPatcher
 from ymtools.src.gop.dumper import GopDumper
 from ymtools.src.gop.exceptions import GopDumpException
 from ymtools.src.gop.patcher import GopPatcher
@@ -110,6 +113,14 @@ def run_abf_dump(args: argparse.Namespace) -> int:
 
 def run_abf_build(args: argparse.Namespace) -> int:
     return AbfBuilder(args.txt, args.json, args.ttf, args.output, args.compile_only, args.baseline).run()
+
+
+def run_asb_str_dump(args: argparse.Namespace) -> int:
+    return AsbStrDumper(args.input, args.output).run()
+
+
+def run_asb_str_patch(args: argparse.Namespace) -> int:
+    return AsbStrPatcher(args.input, args.json, args.output).run()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -206,6 +217,19 @@ def main(argv: list[str] | None = None) -> int:
     abf_build.add_argument("--baseline", type=int, default=None, help="Distance in pixels from the top of a line to the baseline of the glyphs (default: calculated from the ascent and descent of the ttf)")
     abf_build.set_defaults(handler=run_abf_build)
 
+    # sub commend for asb string dumper
+    asb_str_dump = sub_cmd.add_parser("asb-str-dump", help="Dump the strings of an asb file (dialogues, choices ...) into a json file")
+    asb_str_dump.add_argument("-i", "--input", type=Path, required=True, help="Path to the input asb file")
+    asb_str_dump.add_argument("-o", "--output", type=Path, required=True, help="Path to the output json file")
+    asb_str_dump.set_defaults(handler=run_asb_str_dump)
+
+    # sub commend for asb string patcher
+    asb_str_patch = sub_cmd.add_parser("asb-str-patch", help="Patch the strings of an asb file with a json file created by asb-str-dump")
+    asb_str_patch.add_argument("-i", "--input", type=Path, required=True, help="Path to the original asb file")
+    asb_str_patch.add_argument("-j", "--json", type=Path, required=True, help="Path to the json file created by asb-str-dump. The strings that have 'text' are replaced")
+    asb_str_patch.add_argument("-o", "--output", type=Path, required=True, help="Path to the output asb file")
+    asb_str_patch.set_defaults(handler=run_asb_str_patch)
+
     args = parser.parse_args(argv)
     log_level = args.log or ("debug" if args.verbose else "info")  # -l/--log takes priority over -v/--verbose
     listener, _queue = setup_cli_logging(LOG_LEVELS[log_level], args.log_file)
@@ -220,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.handler(args)
     except ValidationException:
         return 1
-    except (PackerException, IdxGenException, GopDumpException, TrpUnpackException, TrpPackException, AbfDumpException, AbfBuildException) as e:
+    except (PackerException, IdxGenException, GopDumpException, TrpUnpackException, TrpPackException, AbfDumpException, AbfBuildException, AsbStrDumpException, AsbStrPatchException) as e:
         log.error(str(e))
         return 1
     finally:
