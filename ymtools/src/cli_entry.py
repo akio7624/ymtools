@@ -23,6 +23,7 @@ from ymtools.src.asb.strdumper import AsbStrDumper
 from ymtools.src.asb.strpatcher import AsbStrPatcher
 from ymtools.src.gop.dumper import GopDumper
 from ymtools.src.gop.exceptions import GopDumpException
+from ymtools.src.gop.generator import GopGenerator
 from ymtools.src.gop.patcher import GopPatcher
 from ymtools.src.logger import setup_cli_logging
 from ymtools.src.trp.exceptions import TrpPackException, TrpUnpackException
@@ -86,7 +87,7 @@ def run_trp_unpack(args: argparse.Namespace) -> int:
 
 
 def run_trp_pack(args: argparse.Namespace) -> int:
-    return TrpPacker(args.input, args.output).run()
+    return TrpPacker(args.input, args.output, args.ignore_etc).run()
 
 
 def run_gop_dump(args: argparse.Namespace) -> int:
@@ -98,8 +99,7 @@ def run_gop_patch_xlsx(args: argparse.Namespace) -> int:
 
 
 def run_gop_gen(args: argparse.Namespace) -> int:
-    # TODO
-    return 0
+    return GopGenerator(args.input, args.output).run()
 
 
 def run_gop_check(args: argparse.Namespace) -> int:
@@ -174,6 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     trp_pack = sub_cmd.add_parser("trp-pack", help="Pack a directory into a single trp file (version 2 only)")
     trp_pack.add_argument("-i", "--input", type=Path, required=True, help="Path to the source directory. It must have the same layout as the output of the trp-unpack command")
     trp_pack.add_argument("-o", "--output", type=Path, required=True, help="Path to the output trp file")
+    trp_pack.add_argument("--ignore-etc", action="store_true", help="Ignore the files that are in the directory but not in the metadata, with a warning (default: add them to the end of the trp file)")
     trp_pack.set_defaults(handler=run_trp_pack)
 
     # sub commend for gop dumper

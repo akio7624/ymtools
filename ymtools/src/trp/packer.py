@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 """
 패킹 과정 정리
 1. 메타데이터 파일을 읽는다(필수)
-2. 입력 디렉터리의 파일을 수집한다. 메타데이터에 있는 파일은 그 순서대로 앞에, 없는 파일은 경고 후 이름순으로 뒤에 둔다
+2. 입력 디렉터리의 파일을 수집한다. 메타데이터에 있는 파일은 그 순서대로 앞에, 없는 파일은 경고 후 이름순으로 뒤에 둔다(ignore_etc이면 경고 후 무시한다)
 3. 파일 크기로 각 엔트리의 START_OFS와 전체 크기 FILE_SIZE를 계산하여 헤더와 엔트리 목록 객체를 만든다
 4. 임시 파일에 헤더와 엔트리 목록 크기만큼 앞에 빈 공간 만들고, 파일을 순서대로 쓰며 각 파일에 대한 패딩을 적용한다
 5. 헤더와 엔트리 목록을 예약된 공간에 기록하고 flush한다
@@ -41,9 +41,10 @@ class PackFile:
 
 
 class TrpPacker:
-    def __init__(self, input_dir: Path, output_path: Path) -> None:
+    def __init__(self, input_dir: Path, output_path: Path, ignore_etc: bool = False) -> None:
         self.INPUT_DIR = input_dir
         self.OUTPUT_PATH = output_path
+        self.IGNORE_ETC = ignore_etc
         self.TEMP_PATH = output_path.with_name(output_path.name + ".tmp")
 
         self.DEV_FLAG: int = -1
@@ -155,6 +156,9 @@ class TrpPacker:
                 continue
             if not entry.is_file():
                 log.warning("Skip unsupported entry: %s", entry.name)
+                continue
+            if self.IGNORE_ETC and entry.name not in meta_files:
+                log.warning("File is not in the metadata, it is ignored: %s", entry.name)
                 continue
             if not entry.name.isascii() or len(entry.name.encode("utf-8")) > MAX_NAME_SIZE:
                 raise TrpPackException(f"The file name must be ascii and at most {MAX_NAME_SIZE} bytes: {entry.name}")

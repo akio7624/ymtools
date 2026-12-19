@@ -1,6 +1,6 @@
 from ymtools.src.apkidx.structure.exceptions import ValidationException
 
-__all__ = ["GopException", "GopDumpException", "GopPatchException"]
+__all__ = ["GopException", "GopDumpException", "GopPatchException", "GopGenException"]
 
 
 class GopException(ValidationException):
@@ -13,3 +13,7 @@ class GopDumpException(Exception):
 
 class GopPatchException(ValidationException):
     LABEL = "GOP patch"
+
+
+class GopGenException(ValidationException):
+    LABEL = "GOP generate"
