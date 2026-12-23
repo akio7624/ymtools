@@ -63,7 +63,7 @@ def run_apk_unpack(args: argparse.Namespace) -> int:
 
 
 def run_apk_pack(args: argparse.Namespace) -> int:
-    return Packer(args.input, args.output).run()
+    return Packer(args.input, args.output, args.speed).run()
 
 
 def run_apk_idxgen(args: argparse.Namespace) -> int:
@@ -145,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
     pack = sub_cmd.add_parser("apk-pack", help="Pack a directory into a single apk file")
     pack.add_argument("-i", "--input", type=Path, required=True, help="Path to the source directory. It must have the same layout as the output of the unpack command")
     pack.add_argument("-o", "--output", type=Path, required=True, help="Path to the output apk file")
+    pack.add_argument("--speed", action="store_true", help="(experimental) Read and compress the files in parallel. The output is the same as without this option")
     pack.set_defaults(handler=run_apk_pack)
 
     # sub commend for idx generator

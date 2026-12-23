@@ -4,10 +4,11 @@ import logging
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 from ymtools.src import const
 from ymtools.src.apkidx.packer.exceptions import PackerException
+from ymtools.src.apkidx.packer.parallel import ParallelLoader
 from ymtools.src.apkidx.structure import ENDILTLE, FS_FILE_SEG, FS_SEGMENT, GENEEOF, PACKFSHD, PACKFSLS, PACKHEDR, PACKTOC, TOC_SEGMENT
 from ymtools.src.apkidx.structure import make_endiltle, make_geneeof, make_genestrt, make_packfshd, make_packfsls, make_packhedr, make_packtoc
 from ymtools.src.apkidx.structure.utils import build_genestrt, get_align16_size
@@ -52,8 +53,9 @@ class PackNode:
 
 
 class Packer:
-    def __init__(self, input_dir: Path, output_path: Path) -> None:
+    def __init__(self, input_dir: Path, output_path: Path, speed: bool = False) -> None:
         self.INPUT_DIR = input_dir
+        self.SPEED = speed  # experimental, load and compress the files in parallel. The output is the same
         self.OUTPUT_PATH = output_path
         self.TEMP_PATH = output_path.with_name(output_path.name + ".tmp")
 
@@ -228,7 +230,12 @@ class Packer:
 
         self.OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
         try:
-            self._write_apk()
+            if self.SPEED:
+                log.info("Speed mode (experimental): load files in parallel")
+                with ParallelLoader() as loader:
+                    self._write_apk(loader)
+            else:
+                self._write_apk(None)
             self.TEMP_PATH.replace(self.OUTPUT_PATH)
         except BaseException:
             self.TEMP_PATH.unlink(missing_ok=True)
@@ -237,15 +244,15 @@ class Packer:
         log.info("Packer finished: %s", self.OUTPUT_PATH)
         return 0
 
-    def _write_apk(self) -> None:
+    def _write_apk(self, loader: ParallelLoader | None) -> None:
         # write root files
         log.info("Write root files")
         with BinaryWriter(self.TEMP_PATH) as bw:
             bw.write_zeros(self.ROOT_FILES_OFS)
-            for node in self._iter_files(self.ROOT_NODES):
+            for node, chunks in self._iter_file_chunks(self._iter_files(self.ROOT_NODES), loader):
                 log.debug("Write root file %s", node.src_path)
                 node.seg.FILE_ABSOLUTE_OFS = bw.tell()
-                stored_size = bw.write_chunks(self._make_file_chunks(node))
+                stored_size = bw.write_chunks(chunks)
                 if node.compress:
                     node.seg.FILE_ZSIZE = stored_size
                 bw.write_align(512)
@@ -267,10 +274,10 @@ class Packer:
                 )
                 bw.write_zeros(fs_tables_size)
 
-                for node in nodes:
+                for node, chunks in self._iter_file_chunks(nodes, loader):
                     log.debug("Write fs file %s", node.src_path)
                     node.seg.FILE_OFS = bw.tell() - fs_seg.FS_ABSOLUTE_OFS
-                    stored_size = bw.write_chunks(self._make_file_chunks(node))
+                    stored_size = bw.write_chunks(chunks)
                     if node.compress:
                         node.seg.FILE_ZSIZE = stored_size
                     bw.write_align(16)
@@ -435,6 +442,15 @@ class Packer:
                 yield from self._iter_files(node.children)
             else:
                 yield node
+
+    def _iter_file_chunks(self, nodes: Iterable[PackNode], loader: ParallelLoader | None) -> Iterator[tuple[PackNode, Iterable[bytes]]]:
+        # the order of the nodes is always kept
+        if loader is None:
+            for node in nodes:
+                yield node, self._make_file_chunks(node)
+        else:
+            for node, data in loader.load(nodes):
+                yield node, (data,)
 
     def _make_file_chunks(self, node: PackNode) -> Iterator[bytes]:
         assert node.src_path is not None
