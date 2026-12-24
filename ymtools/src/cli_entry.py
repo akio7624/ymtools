@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
     abf_build = sub_cmd.add_parser("abf-build", help="Build an abf file and its atlas image from txt, json and ttf files created by abf-dump")
     abf_build.add_argument("-t", "--txt", type=Path, required=True, help="Path to the txt file that has the characters to put into the font. See the txt file created by abf-dump")
     abf_build.add_argument("-j", "--json", type=Path, required=True, help="Path to the json file created by abf-dump. The glyphs are replaced, so it is updated. The atlas png is created in the same directory")
-    abf_build.add_argument("-f", "--ttf", type=Path, required=True, help="Path to the ttf file to draw the glyphs with")
+    abf_build.add_argument("-f", "--ttf", type=Path, nargs="+", action="extend", required=True, help="Paths to the ttf files to draw the glyphs with. A character is drawn with the first file that has it, so the others are fallbacks")
     abf_build.add_argument("-o", "--output", type=Path, required=False, help="Path to the output abf file (not required with --compile-only)")
     abf_build.add_argument("--compile-only", action="store_true", help="Only update the json and create the atlas png, the abf file is not created")
     abf_build.add_argument("--baseline", type=int, default=None, help="Distance in pixels from the top of a line to the baseline of the glyphs (default: calculated from the ascent and descent of the ttf)")

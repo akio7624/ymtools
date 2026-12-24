@@ -26,7 +26,8 @@ abf 빌드 과정 정리
 1. txt를 읽어 글리프로 만들 글자와 대체 문자를 모은다. 대체 문자가 글자 목록에 없으면 자동으로 포함한다
 2. json을 읽는다. 기존 글리프는 버리지만 글리프 값을 정할 때 참고한다
 3. ttf를 읽고 각 글자를 렌더링한다
-    - ttf에 글리프가 없는 글자는 경고하고 제외한다. 제어문자는 그리지 않는 글리프로 만들며 경고하지 않는다
+    - ttf는 여러 개를 줄 수 있다. 글자마다 앞에서부터 찾아 글리프가 있는 첫 ttf로 그린다. 기준선은 모두 첫 ttf의 것을 쓴다
+    - 모든 ttf에 글리프가 없는 글자는 경고하고 제외한다. 제어문자는 그리지 않는 글리프로 만들며 경고하지 않는다
     - W, H, OFFSET_X, OFFSET_Y, ADVANCE는 ttf에서 구한다. 그릴 것이 없는 글자(공백 등)와 제어문자는 W, H를 BLANK_SIZE로 하고 그리지 않는다
     - 제어문자의 OFFSET_X, OFFSET_Y, ADVANCE는 기존 json의 같은 글자의 값을, 없으면 기존 글리프들에서 가장 많이 나온 값을 쓴다
     - ATLAS_INDEX, unknown_1은 기존 글리프들에서 가장 많이 나온 값을 쓴다
@@ -135,7 +136,7 @@ def make_abf_bytes(model: AbfModel) -> bytes:
 
 
 class AbfBuilder:
-    def __init__(self, txt_path: Path, json_path: Path, ttf_path: Path, output_path: Path | None, compile_only: bool = False, baseline: int | None = None) -> None:
+    def __init__(self, txt_path: Path, json_path: Path, ttf_paths: list[Path], output_path: Path | None, compile_only: bool = False, baseline: int | None = None) -> None:
         if not compile_only:
             if output_path is None:
                 raise AbfBuildException("The output path is required unless --compile-only is given")
@@ -144,13 +145,13 @@ class AbfBuilder:
         elif output_path is not None:
             log.warning("The output path is ignored because --compile-only is given: %s", output_path)
 
-        for path in (txt_path, json_path, ttf_path):
+        for path in (txt_path, json_path, *ttf_paths):
             if not path.is_file():
                 raise AbfBuildException(f"File not found: {path}")
 
         self.TXT_PATH = txt_path
         self.JSON_PATH = json_path
-        self.TTF_PATH = ttf_path
+        self.TTF_PATHS = ttf_paths
         self.OUTPUT_PATH = None if compile_only else output_path
         self.COMPILE_ONLY = compile_only
         self.BASELINE = baseline
@@ -175,8 +176,10 @@ class AbfBuilder:
         png_path = self.JSON_PATH.with_name(atlas_stem + ".png")
 
         # compile
-        ttf = TtfFont(self.TTF_PATH, model.font.size, model.font.line_base, self.BASELINE)
-        glyphs, cells = self._make_glyphs(model, ttf, codepoints, replacement)
+        primary = TtfFont(self.TTF_PATHS[0], model.font.size, model.font.line_base, self.BASELINE)
+        # the fallbacks use the baseline of the primary font, so their glyphs are on the same line
+        ttfs = [primary] + [TtfFont(path, model.font.size, model.font.line_base, primary.BASELINE) for path in self.TTF_PATHS[1:]]
+        glyphs, cells = self._make_glyphs(model, ttfs, codepoints, replacement)
         new_model = AbfModel(font=model.font, atlas=model.atlas, glyphs=glyphs)
 
         log.info("Draw atlas")
@@ -224,7 +227,7 @@ class AbfBuilder:
         log.info(f"Characters: {len(codepoints)}")
         return codepoints
 
-    def _make_glyphs(self, model: AbfModel, ttf: TtfFont, codepoints: list[int], replacement: str) -> tuple[list[GlyphInfo], list[Cell]]:
+    def _make_glyphs(self, model: AbfModel, ttfs: list[TtfFont], codepoints: list[int], replacement: str) -> tuple[list[GlyphInfo], list[Cell]]:
         old_glyphs = {g.codepoint: g for g in model.glyphs}
         old_plain = [g for g in model.glyphs if g.codepoint != DEFAULT_GLYPH_CODEPOINT]
 
@@ -245,6 +248,7 @@ class AbfBuilder:
         entries: dict[int, _Entry] = {}
         missing: list[int] = []
         cells: list[Cell] = []
+        fallback: list[int] = []
         for codepoint in codepoints:
             if _is_control(codepoint):
                 old = old_glyphs.get(codepoint)
@@ -255,9 +259,11 @@ class AbfBuilder:
                     offset_y=old.offset_y if old else common_offset_y,
                     cell=get_blank_cell(BLANK_SIZE, BLANK_SIZE),
                 )
-            elif not ttf.has_glyph(codepoint):
+            elif (ttf := next((t for t in ttfs if t.has_glyph(codepoint)), None)) is None:
                 missing.append(codepoint)
             else:
+                if ttf is not ttfs[0]:
+                    fallback.append(codepoint)
                 rendered = ttf.render(codepoint)
                 if rendered.mask is None:
                     cell = get_blank_cell(BLANK_SIZE, BLANK_SIZE)
@@ -271,6 +277,8 @@ class AbfBuilder:
                     offset_y=rendered.offset_y,
                     cell=cell,
                 )
+        if fallback:
+            log.info("%d character(s) are drawn with the fallback ttf: %s", len(fallback), _format_chars(fallback))
         if missing:
             log.warning("%d character(s) are not in the ttf and are not added to the font: %s", len(missing), _format_chars(missing))
         if not entries:
